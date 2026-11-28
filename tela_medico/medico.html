@@ -1,125 +1,507 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Painel médico — lista de chamada e atendimentos.">
-  <title>Painel do Médico | MedTriage</title>
-  <link rel="stylesheet" href="../css/style.css">
-</head>
 
-<body>
+const API_BASE = 'https://triagemapi-production.up.railway.app';
+const PAGINA_LOGIN = '../index.html';
+const PAGINA_ATENDIMENTO = 'atendimento.html';
+const STORAGE_FALTAS = '@medtriage/faltas';
 
-  <header class="patient-header">
-    <div class="patient-header-container">
+let consultasMedico = [];
+let faltasLocais = lerFaltasLocais();
+let filtroAtual = { modo: null, termo: '' };
 
-      <div class="brand" style="margin-bottom: 0;">
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect x="2" y="2" width="20" height="20" rx="4" fill="currentColor"/>
-          <path d="M12 6V18M6 12H18" stroke="white" stroke-width="3" stroke-linecap="round"/>
-        </svg>
-        <span>MedTriage</span>
+document.addEventListener('DOMContentLoaded', async () => {
+  const token = localStorage.getItem('token');
+  const matricula = String(
+    localStorage.getItem('userMatricula') ||
+    localStorage.getItem('userDocument') || ''
+  ).toUpperCase();
+
+  if (!token) { window.location.href = PAGINA_LOGIN; return; }
+
+  document.getElementById('btn-logout')?.addEventListener('click', () => {
+    ['token', 'userCpf', 'userName', 'userRole',
+     'userMatricula', 'userDocument'].forEach((k) => localStorage.removeItem(k));
+    window.location.href = PAGINA_LOGIN;
+  });
+
+  preencherNomeFallback();
+  setupBuscaCondicional();
+
+  await carregarDados(token, matricula);
+});
+
+function preencherNomeFallback() {
+  const cached = localStorage.getItem('userName');
+  if (!cached) return;
+  const primeiro = cached.split(' ')[0];
+  const g = document.getElementById('user-greeting');
+  const t = document.getElementById('welcome-title');
+  if (g) g.textContent = `Olá, Dr(a). ${primeiro}`;
+  if (t) t.textContent = `Olá, Dr(a). ${cached.split(' ').slice(0, 2).join(' ')}`;
+}
+
+async function carregarDados(token, matricula) {
+  const lista = document.getElementById('lista-chamada');
+  if (lista) {
+    lista.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:32px 0;">Carregando consultas…</p>';
+  }
+
+  const [consultas, users] = await Promise.all([
+    fetchLista('/consultas', '/consulta', token),
+    fetchLista('/users', null, token)
+  ]);
+
+  if (!consultas) {
+    mostrarVazio(
+      'Não foi possível carregar',
+      'Verifique sua conexão e tente novamente.'
+    );
+    return;
+  }
+
+  consultasMedico = filtrarPorMedico(consultas, matricula);
+  atualizarStats(consultasMedico, users || []);
+  renderChamada(consultasMedico);
+}
+
+async function fetchLista(path1, path2, token) {
+  const paths = path2 ? [path1, path2] : [path1];
+  for (const path of paths) {
+    try {
+      const resp = await fetch(`${API_BASE}${path}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (Array.isArray(data)) return data;
+      }
+    } catch (err) {
+      console.warn(`[dashboard] ${path} falhou:`, err);
+    }
+  }
+  return null;
+}
+
+function filtrarPorMedico(consultas, matricula) {
+  if (!matricula) return consultas;
+
+  const identificavel = consultas.some((c) => {
+    const doc = c.medico?.funcionario?.matricula
+             || c.medico?.matricula
+             || c.medico?.crm;
+    return doc && String(doc).toUpperCase() === matricula;
+  });
+
+  if (!identificavel && consultas.length > 0) {
+    console.warn('[dashboard] Filtro por médico falhou — mostrando todas.');
+    return consultas;
+  }
+
+  return consultas.filter((c) => {
+    const doc = c.medico?.funcionario?.matricula
+             || c.medico?.matricula
+             || c.medico?.crm;
+    return String(doc || '').toUpperCase() === matricula;
+  });
+}
+
+function atualizarStats(consultas, users) {
+  const agora = Date.now();
+
+  const futuras = consultas.filter((c) => {
+    const d = parseData(c);
+    return d && d.getTime() >= agora;
+  });
+  const passadas = consultas.filter((c) => {
+    const d = parseData(c);
+    return d && d.getTime() < agora;
+  });
+
+  const pacientesUnicos = new Set(
+    consultas.map((c) => {
+      const p = c.paciente;
+      if (!p) return null;
+      return p.usuario?.cpf || p.cpf || p.id;
+    }).filter(Boolean)
+  ).size;
+
+  setTexto('total-pacientes', pacientesUnicos);
+  setTexto('total-consultas', futuras.length);
+  setTexto('total-atendimentos', passadas.length);
+}
+
+function setupBuscaCondicional() {
+  const tipo = document.getElementById('tipo-busca');
+  const input = document.getElementById('busca-paciente');
+  const label = document.getElementById('label-busca');
+  const btn = document.getElementById('btn-buscar-paciente');
+
+  if (!tipo || !input) return;
+
+  tipo.addEventListener('change', () => {
+    if (tipo.value === 'cpf') {
+      label.textContent = 'CPF do paciente';
+      input.placeholder = '000.000.000-00';
+      input.maxLength = 14;
+      input.inputMode = 'numeric';
+      input.value = '';
+    } else {
+      label.textContent = 'Nome do paciente';
+      input.placeholder = 'Digite o nome do paciente';
+      input.maxLength = 100;
+      input.inputMode = 'text';
+      input.value = '';
+    }
+    aplicarBusca();
+  });
+
+  input.addEventListener('input', (e) => {
+    if (tipo.value === 'cpf') {
+      let v = e.target.value.replace(/\D/g, '').slice(0, 11);
+      v = v
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+      e.target.value = v;
+    }
+    aplicarBusca();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      aplicarBusca();
+    }
+  });
+
+  btn.addEventListener('click', aplicarBusca);
+
+  function aplicarBusca() {
+    const modo = tipo.value;
+    const termo = input.value.trim();
+
+    if (!termo) {
+      filtroAtual = { modo: null, termo: '' };
+      renderChamada(consultasMedico);
+      return;
+    }
+
+    filtroAtual = { modo, termo };
+
+    const termoDigitos = termo.replace(/\D/g, '');
+    const termoLower = termo.toLowerCase();
+
+    const filtrados = consultasMedico.filter((c) => {
+      const p = c.paciente;
+      if (!p) return false;
+
+      const nome = (p.usuario?.nome || p.nome || '').toLowerCase();
+      const cpf = (p.usuario?.cpf || p.cpf || '').replace(/\D/g, '');
+
+      if (modo === 'nome') return nome.includes(termoLower);
+      if (modo === 'cpf') return cpf.includes(termoDigitos);
+      return false;
+    });
+
+    renderChamada(filtrados);
+  }
+}
+
+
+function renderChamada(consultas) {
+  const container = document.getElementById('lista-chamada');
+  const vazio = document.getElementById('chamada-vazio');
+  const titulo = document.getElementById('chamada-titulo');
+  const badgePend = document.getElementById('chamada-pendentes');
+  if (!container) return;
+
+  const filtrado = filtroAtual.modo !== null;
+
+  // Se a busca retornou 0 → mostra mensagem de "nada encontrado"
+  if (filtrado && consultas.length === 0) {
+    container.innerHTML = '';
+    if (vazio) vazio.style.display = '';
+    if (titulo) titulo.textContent = `📋 Resultados para "${filtroAtual.termo}"`;
+    if (badgePend) badgePend.textContent = '0';
+    setTexto('chamada-vazio-titulo', 'Nenhum paciente encontrado');
+    setTexto('chamada-vazio-texto',
+      `Não há consultas correspondentes a "${filtroAtual.termo}".`);
+    return;
+  }
+
+  // Se não está filtrando, aplica a lógica de hoje/próximas 7 dias
+  let lista = consultas;
+
+  if (!filtrado) {
+    const agora = new Date();
+    const hojeInicio = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+    const hojeFim = new Date(hojeInicio);
+    hojeFim.setDate(hojeFim.getDate() + 1);
+
+    const hoje = consultas
+      .map((c) => ({ ...c, _ts: parseData(c)?.getTime() || 0 }))
+      .filter((c) => c._ts >= hojeInicio.getTime() && c._ts < hojeFim.getTime())
+      .sort((a, b) => a._ts - b._ts);
+
+    if (hoje.length > 0) {
+      lista = hoje;
+      if (titulo) titulo.textContent = '📋 Lista de chamada de hoje';
+    } else {
+      const limite = hojeFim.getTime() + 7 * 86400000;
+      lista = consultas
+        .map((c) => ({ ...c, _ts: parseData(c)?.getTime() || 0 }))
+        .filter((c) => c._ts >= hojeFim.getTime() && c._ts < limite)
+        .sort((a, b) => a._ts - b._ts);
+
+      if (lista.length > 0) {
+        if (titulo) titulo.textContent = '📋 Próximas consultas';
+      } else {
+        container.innerHTML = '';
+        if (vazio) vazio.style.display = '';
+        if (titulo) titulo.textContent = '📋 Lista de chamada';
+        if (badgePend) badgePend.textContent = '0';
+        setTexto('chamada-vazio-titulo', 'Nenhuma consulta agendada');
+        setTexto('chamada-vazio-texto',
+          'Suas próximas consultas aparecerão aqui.');
+        return;
+      }
+    }
+  } else {
+    // Filtrado → ordena por data ASC
+    lista = consultas
+      .map((c) => ({ ...c, _ts: parseData(c)?.getTime() || 0 }))
+      .sort((a, b) => a._ts - b._ts);
+    if (titulo) titulo.textContent = `📋 Resultados (${lista.length})`;
+  }
+
+  if (vazio) vazio.style.display = 'none';
+
+  // Conta pendentes
+  const pendentes = lista.filter((c) => {
+    if (isFalta(c.id)) return false;
+    return c._ts >= Date.now() - 5 * 60000;
+  }).length;
+  if (badgePend) badgePend.textContent = pendentes;
+
+  // Renderiza cada item
+  container.innerHTML = lista.map((c, i) =>
+    itemChamadaHtml(c, i === 0 && !filtrado)
+  ).join('');
+
+  // Wire dos botões
+  container.querySelectorAll('.btn-atender').forEach((btn) => {
+    btn.addEventListener('click', () => iniciarAtendimento(btn.dataset.id));
+  });
+  container.querySelectorAll('.btn-falta').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      marcarFalta(btn.dataset.id, btn.dataset.paciente)
+    );
+  });
+}
+
+function itemChamadaHtml(c, ehProximo) {
+  const falta = isFalta(c.id);
+  const data = new Date(c._ts);
+  const hora = String(data.getHours()).padStart(2, '0') + ':' +
+               String(data.getMinutes()).padStart(2, '0');
+  const dataFmt = data.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+
+  const paciente = c.paciente?.usuario?.nome || c.paciente?.nome || 'Paciente';
+  const cpf = c.paciente?.usuario?.cpf || c.paciente?.cpf || '';
+  const especialidade = formatarEspecialidade(
+    c.medico?.especialidade || c.especialidade
+  );
+
+  let badge = '';
+  let badgeCls = '';
+  if (falta) {
+    badge = '❌ Faltou';
+    badgeCls = 'badge-cancelada';
+  } else if (ehProximo) {
+    badge = '⏰ Próximo';
+    badgeCls = 'badge-waiting';
+  } else {
+    badge = '🕐 Aguardando';
+    badgeCls = 'badge-waiting';
+  }
+
+  const desabilitado = falta ? 'disabled' : '';
+
+  return `
+    <article class="consulta-item-card chamada-item ${falta ? 'chamada-falta' : ''}"
+             data-id="${c.id ?? ''}">
+      <div class="chamada-info">
+        <div class="chamada-time">
+          <span class="chamada-hora">${hora}</span>
+          <span class="chamada-data">${dataFmt}</span>
+        </div>
+        <div class="chamada-details">
+          <span class="${badgeCls}" style="display:inline-block; font-size:11px;
+                padding:2px 10px; border-radius:10px; margin-bottom:6px;">
+            ${badge}
+          </span>
+          <h3>${escapeHtml(paciente)}</h3>
+          <p>${cpf ? 'CPF: ' + escapeHtml(cpf) + ' · ' : ''}${escapeHtml(especialidade)}</p>
+        </div>
       </div>
 
-      <nav class="patient-nav" aria-label="Navegação principal">
-        <a href="medico.html" class="active" aria-current="page">Meus pacientes</a>
-        <a href="medico_consultas.html">Ver consultas</a>
-        <a href="medico_historico_atendimentos.html">Histórico de atendimentos</a>
-        <a href="medico_perfil.html">Meu Perfil</a>
-      </nav>
-
-      <div class="patient-user-area">
-        <span class="user-greeting" id="user-greeting">Olá, Dr(a).</span>
-        <button type="button" id="btn-logout" class="btn btn-outline"
-                style="padding: 8px 16px; width: auto;">
-          Sair
+      <div class="chamada-actions">
+        <button type="button"
+                class="btn btn-primary btn-atender"
+                data-id="${c.id ?? ''}"
+                ${desabilitado}
+                style="width: auto; padding: 10px 18px; font-size: 14px;">
+          Iniciar atendimento
+        </button>
+        <button type="button"
+                class="btn btn-perigo btn-falta"
+                data-id="${c.id ?? ''}"
+                data-paciente="${escapeAttr(paciente)}"
+                ${desabilitado}
+                style="width: auto; padding: 10px 18px; font-size: 14px;">
+          Marcar falta
         </button>
       </div>
+    </article>
+  `;
+}
 
-    </div>
-  </header>
+function iniciarAtendimento(consultaId) {
+  if (!consultaId) return;
+  window.location.href = `${PAGINA_ATENDIMENTO}?id=${encodeURIComponent(consultaId)}`;
+}
 
-  <main class="dashboard-main">
 
-    <section class="welcome-section">
-      <h1 id="welcome-title">Olá, Dr(a).</h1>
-      <p>Chame seus pacientes e registre os atendimentos do dia.</p>
-    </section>
+async function marcarFalta(consultaId, pacienteNome) {
+  if (!consultaId) return;
 
-    <section class="stats-grid" aria-label="Estatísticas">
-      <article class="stat-card">
-        <div class="stat-icon" aria-hidden="true">👥</div>
-        <div class="stat-info">
-          <h3 id="total-pacientes">--</h3>
-          <p>Pacientes vinculados</p>
-        </div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon" aria-hidden="true">📅</div>
-        <div class="stat-info">
-          <h3 id="total-consultas">--</h3>
-          <p>Consultas agendadas</p>
-        </div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon" aria-hidden="true">🩺</div>
-        <div class="stat-info">
-          <h3 id="total-atendimentos">--</h3>
-          <p>Atendimentos realizados</p>
-        </div>
-      </article>
-    </section>
+  const confirmar = window.confirm(
+    `Marcar falta de "${pacienteNome}"?\n\n` +
+    'A consulta será registrada como não comparecida.'
+  );
+  if (!confirmar) return;
 
-    <!-- 🔍 ITEM 3 — Busca condicional por nome ou CPF -->
-    <section class="search-box" aria-label="Buscar paciente" style="margin-bottom: 24px;">
-      <div class="input-group">
-        <label for="tipo-busca">Buscar por</label>
-        <select id="tipo-busca" class="input-select">
-          <option value="nome">Nome</option>
-          <option value="cpf">CPF</option>
-        </select>
-      </div>
+  salvarFaltaLocal(consultaId);
 
-      <div class="input-group" style="flex: 2;">
-        <label for="busca-paciente" id="label-busca">Nome do paciente</label>
-        <div class="input-wrapper">
-          <input type="text" id="busca-paciente"
-                 placeholder="Digite o nome do paciente"
-                 autocomplete="off">
-        </div>
-      </div>
+  const token = localStorage.getItem('token');
+  tentarSalvarFaltaBackend(consultaId, token);
 
-      <button type="button" id="btn-buscar-paciente" class="btn btn-primary">
-        Buscar
-      </button>
-    </section>
+  renderChamada(consultasMedico);
+  mostrarToast(`Falta de "${pacienteNome}" registrada.`);
+}
 
-    <section class="chamada-section" aria-label="Lista de chamada">
-      <div class="section-header-flex">
-        <h2 class="section-title" id="chamada-titulo">📋 Lista de chamada de hoje</h2>
-        <span class="badge-waiting" id="chamada-pendentes">0</span>
-      </div>
+async function tentarSalvarFaltaBackend(consultaId, token) {
+  const consulta = consultasMedico.find((c) => String(c.id) === String(consultaId));
+  if (!consulta) return;
 
-      <div id="lista-chamada"></div>
+  try {
+    const body = {
+      id: consulta.id,
+      especialidadeConsulta: consulta.medico?.especialidade || consulta.especialidade,
+      medico: consulta.medico?.crm || consulta.medico?.matricula || consulta.medico,
+      paciente: consulta.paciente?.id ?? consulta.paciente,
+      data_horas: consulta.dia_horas || consulta.data_horas
+               || consulta.dataHora || consulta.data_hora,
+      status: 'FALTOU'
+    };
+    let resp = await fetch(`${API_BASE}/consultas`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(body)
+    });
+    if (resp.ok) { console.info('[falta] salva no backend'); return; }
 
-      <div class="laudos-vazio" id="chamada-vazio" style="display:none;">
-        <svg width="64" height="64" viewBox="0 0 24 24" fill="none"
-             stroke="var(--border-color)" stroke-width="1.5"
-             style="margin-bottom: 16px;" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="18" rx="2"/>
-          <line x1="16" y1="2" x2="16" y2="6"/>
-          <line x1="8" y1="2" x2="8" y2="6"/>
-          <line x1="3" y1="10" x2="21" y2="10"/>
-        </svg>
-        <h3 id="chamada-vazio-titulo">Nenhuma consulta hoje</h3>
-        <p id="chamada-vazio-texto">Suas próximas consultas aparecerão aqui.</p>
-      </div>
-    </section>
+    resp = await fetch(`${API_BASE}/consultas/${consultaId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (resp.ok) { console.info('[falta] consulta removida'); return; }
+  } catch (err) {
+    console.warn('[falta] backend não respondeu:', err);
+  }
+}
 
-  </main>
 
-  <script src="../js/medico_js/configName.js"></script>
-  <script src="../js/medico_js/medico_dashboard_chamada.js"></script>
-</body>
-</html>
+function lerFaltasLocais() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_FALTAS) || '{}');
+  } catch { return {}; }
+}
+
+function isFalta(consultaId) {
+  return !!faltasLocais[consultaId];
+}
+
+function salvarFaltaLocal(consultaId) {
+  faltasLocais[consultaId] = new Date().toISOString();
+  try {
+    localStorage.setItem(STORAGE_FALTAS, JSON.stringify(faltasLocais));
+  } catch (err) {
+    console.error('[falta] não foi possível salvar:', err);
+  }
+}
+
+
+function mostrarVazio(titulo, texto) {
+  const container = document.getElementById('lista-chamada');
+  const vazio = document.getElementById('chamada-vazio');
+  if (container) container.innerHTML = '';
+  if (vazio) vazio.style.display = '';
+  setTexto('chamada-vazio-titulo', titulo);
+  setTexto('chamada-vazio-texto', texto);
+  setTexto('chamada-pendentes', '0');
+}
+
+function parseData(c) {
+  const raw = c.dia_horas || c.data_horas || c.dataHora || c.data_hora;
+  if (!raw) return null;
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatarEspecialidade(esp) {
+  if (!esp) return 'Consulta';
+  return String(esp).replace(/_/g, ' ').toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function mostrarToast(msg) {
+  let toast = document.getElementById('toast-dashboard');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast-dashboard';
+    toast.style.cssText = `
+      position: fixed; bottom: 24px; right: 24px;
+      background: #15803D; color: white;
+      padding: 14px 20px; border-radius: 8px;
+      font-size: 14px; font-weight: 500;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 9999; opacity: 0; transition: opacity 0.3s;
+    `;
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.style.opacity = '1';
+  setTimeout(() => { toast.style.opacity = '0'; }, 3000);
+}
+
+function setTexto(id, valor) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = valor;
+}
+
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function escapeAttr(s) {
+  return String(s ?? '').replace(/"/g, '&quot;');
+}
