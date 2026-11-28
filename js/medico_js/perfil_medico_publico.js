@@ -1,16 +1,3 @@
-/* =====================================================================
-   MedTriage — Perfil Público do Médico (visto pelo paciente)
-
-   URL esperada:
-     perfil_medico.html?id=<id>
-     perfil_medico.html?crm=<crm>
-     perfil_medico.html?matricula=<matricula>
-
-   Endpoints:
-     GET /medicos            (best-effort)
-     GET /users/find?cpf=X   (documentado — fallback p/ nome)
-     GET /users              (documentado — fallback p/ nome)
-   ===================================================================== */
 
 const API_BASE = 'https://triagemapi-production.up.railway.app';
 const PAGINA_LOGIN = 'index.html';
@@ -19,15 +6,12 @@ const PAGINA_AGENDAR = 'agendar_etapa1.html';
 let medico = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // --- 1) Sessão ---
   const token = localStorage.getItem('token');
   const cpfLogado = localStorage.getItem('userCpf');
   if (!token) { window.location.href = PAGINA_LOGIN; return; }
 
-  // --- 2) Nome no header (best-effort) ---
   preencherNomeHeader(token, cpfLogado);
 
-  // --- 3) Lê a query string ---
   const params = new URLSearchParams(window.location.search);
   const alvo = {
     id: params.get('id') || params.get('medicoId'),
@@ -42,7 +26,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     );
   }
 
-  // --- 4) Carrega lista de médicos ---
   const medicos = await fetchLista('/medicos', '/medico', token);
   if (!medicos) {
     return mostrarErro(
@@ -59,14 +42,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     );
   }
 
-  // --- 5) Carrega nome do usuário (cruza /users) ---
   const users = await fetchLista('/users', null, token) || [];
   medico = normalizarMedico(encontrado, users);
 
-  // --- 6) Renderiza ---
   renderMedico(medico);
 
-  // --- 7) Wire do botão "Agendar" ---
   const btnAgendar = document.getElementById('btn-agendar');
   if (btnAgendar) {
     btnAgendar.disabled = false;
@@ -79,9 +59,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
-/* =====================================================================
-   HEADER
-   ===================================================================== */
 async function preencherNomeHeader(token, cpf) {
   const el = document.getElementById('user-greeting');
   if (!el || !cpf) return;
@@ -106,9 +83,6 @@ async function preencherNomeHeader(token, cpf) {
   }
 }
 
-/* =====================================================================
-   FETCH
-   ===================================================================== */
 async function fetchLista(path1, path2, token) {
   const paths = path2 ? [path1, path2] : [path1];
   for (const path of paths) {
@@ -167,14 +141,10 @@ function normalizarMedico(m, users) {
   };
 }
 
-/* =====================================================================
-   RENDER
-   ===================================================================== */
 function renderMedico(m) {
   setTexto('pub-nome', m.nome);
   setTexto('pub-especialidade', m.especialidadeLabel);
 
-  // CRM com separador condicional
   if (m.crm) {
     setTexto('pub-crm', m.crm);
     const sep = document.getElementById('pub-separador');
@@ -192,11 +162,9 @@ function renderMedico(m) {
       : 'A combinar'
   );
 
-  // Rating: backend não tem — oculta
   const ratingBox = document.getElementById('pub-rating-box');
   if (ratingBox) ratingBox.style.display = 'none';
 
-  // Título da aba
   document.title = `${m.nome} · ${m.especialidadeLabel} | MedTriage`;
 }
 
@@ -225,9 +193,6 @@ function mostrarErro(titulo, msg) {
   }
 }
 
-/* =====================================================================
-   HELPERS
-   ===================================================================== */
 function montarEndereco(end) {
   if (!end) return '';
   const partes = [];
@@ -244,10 +209,11 @@ function formatarEspecialidade(esp) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/* 🔧 Item 4 — sem menção a "cadastrado" */
 function gerarBioPadrao(nome, especialidade) {
   const primeiro = nome.split(' ').slice(0, 2).join(' ');
   return (
-    `${primeiro} é especialista em ${especialidade.toLowerCase()}, com atendimento ` +
+    `${primeiro} atua em ${especialidade.toLowerCase()}, com atendimento ` +
     `humanizado e foco em diagnóstico preciso. Realiza consultas presenciais com ` +
     `escuta atenta e plano terapêutico personalizado para cada paciente.`
   );
