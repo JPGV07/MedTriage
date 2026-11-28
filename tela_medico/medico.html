@@ -11,7 +11,6 @@
 
 <body>
 
-  <!-- Cabeçalho -->
   <header class="patient-header">
     <div class="patient-header-container">
 
@@ -25,9 +24,9 @@
 
       <nav class="patient-nav" aria-label="Navegação principal">
         <a href="medico.html" class="active" aria-current="page">Meus pacientes</a>
-        <a href="consultas.html">Ver consultas</a>
-        <a href="atendimentos.html">Histórico de atendimentos</a>
-        <a href="perfil.html">Meu Perfil</a>
+        <a href="medico_consultas.html">Ver consultas</a>
+        <a href="medico_historico_atendimentos.html">Histórico de atendimentos</a>
+        <a href="medico_perfil.html">Meu Perfil</a>
       </nav>
 
       <div class="patient-user-area">
@@ -41,7 +40,6 @@
     </div>
   </header>
 
-  <!-- Conteúdo principal -->
   <main class="dashboard-main">
 
     <section class="welcome-section">
@@ -49,7 +47,6 @@
       <p>Chame seus pacientes e registre os atendimentos do dia.</p>
     </section>
 
-    <!-- Estatísticas -->
     <section class="stats-grid" aria-label="Estatísticas">
       <article class="stat-card">
         <div class="stat-icon" aria-hidden="true">👥</div>
@@ -74,7 +71,30 @@
       </article>
     </section>
 
-    <!-- Lista de chamada -->
+    <!-- 🔍 ITEM 3 — Busca condicional por nome ou CPF -->
+    <section class="search-box" aria-label="Buscar paciente" style="margin-bottom: 24px;">
+      <div class="input-group">
+        <label for="tipo-busca">Buscar por</label>
+        <select id="tipo-busca" class="input-select">
+          <option value="nome">Nome</option>
+          <option value="cpf">CPF</option>
+        </select>
+      </div>
+
+      <div class="input-group" style="flex: 2;">
+        <label for="busca-paciente" id="label-busca">Nome do paciente</label>
+        <div class="input-wrapper">
+          <input type="text" id="busca-paciente"
+                 placeholder="Digite o nome do paciente"
+                 autocomplete="off">
+        </div>
+      </div>
+
+      <button type="button" id="btn-buscar-paciente" class="btn btn-primary">
+        Buscar
+      </button>
+    </section>
+
     <section class="chamada-section" aria-label="Lista de chamada">
       <div class="section-header-flex">
         <h2 class="section-title" id="chamada-titulo">📋 Lista de chamada de hoje</h2>
@@ -83,7 +103,6 @@
 
       <div id="lista-chamada"></div>
 
-      <!-- Estado vazio -->
       <div class="laudos-vazio" id="chamada-vazio" style="display:none;">
         <svg width="64" height="64" viewBox="0 0 24 24" fill="none"
              stroke="var(--border-color)" stroke-width="1.5"
@@ -101,6 +120,6 @@
   </main>
 
   <script src="../js/medico_js/configName.js"></script>
-  <script src="../js/medico_js/medico.js"></script>
+  <script src="../js/medico_js/medico_dashboard_chamada.js"></script>
 </body>
 </html>
