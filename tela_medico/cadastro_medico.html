@@ -11,7 +11,7 @@
 
   <main class="dashboard-main">
 
-    <a href="medico.html" class="back-link-page">
+    <a href="login_profissional.html" class="back-link-page">
       <svg width="16" height="16" viewBox="0 0 24 24"
            fill="none" stroke="currentColor" stroke-width="2">
         <path d="M19 12H5M12 19l-7-7 7-7"/>
@@ -22,7 +22,7 @@
     <div class="welcome-section">
       <h1>Cadastro profissional</h1>
       <p>
-        Crie seu acesso como médico. A matrícula é o seu identificador de login.
+        Crie seu acesso como médico. Você entrará no sistema com o seu CRM.
       </p>
     </div>
 
@@ -53,62 +53,93 @@
           >
         </div>
 
+        <!-- NOVO: UF do CRM -->
         <div class="input-group">
-          <label for="medico-matricula">Matrícula</label>
-          <input
-            type="text"
-            id="medico-matricula"
-            placeholder="Ex: MED5001"
-            maxlength="12"
-            required
-          >
-          <span class="helper-text">
-            Deve começar com "MED" e ser única.
+          <label for="medico-uf">UF do CRM</label>
+          <select id="medico-uf" required>
+            <option value="">Selecione...</option>
+            <option value="AC">AC — Acre</option>
+            <option value="AL">AL — Alagoas</option>
+            <option value="AP">AP — Amapá</option>
+            <option value="AM">AM — Amazonas</option>
+            <option value="BA">BA — Bahia</option>
+            <option value="CE">CE — Ceará</option>
+            <option value="DF">DF — Distrito Federal</option>
+            <option value="ES">ES — Espírito Santo</option>
+            <option value="GO">GO — Goiás</option>
+            <option value="MA">MA — Maranhão</option>
+            <option value="MT">MT — Mato Grosso</option>
+            <option value="MS">MS — Mato Grosso do Sul</option>
+            <option value="MG">MG — Minas Gerais</option>
+            <option value="PA">PA — Pará</option>
+            <option value="PB">PB — Paraíba</option>
+            <option value="PR">PR — Paraná</option>
+            <option value="PE">PE — Pernambuco</option>
+            <option value="PI">PI — Piauí</option>
+            <option value="RJ">RJ — Rio de Janeiro</option>
+            <option value="RN">RN — Rio Grande do Norte</option>
+            <option value="RS">RS — Rio Grande do Sul</option>
+            <option value="RO">RO — Rondônia</option>
+            <option value="RR">RR — Roraima</option>
+            <option value="SC">SC — Santa Catarina</option>
+            <option value="SP">SP — São Paulo</option>
+            <option value="SE">SE — Sergipe</option>
+            <option value="TO">TO — Tocantins</option>
+          </select>
+          <span class="helper-text">Estado do seu registro profissional.</span>
+        </div>
+
+        <!-- ALTERADO: CRM composto (prefixo dinâmico + número) -->
+        <div class="input-group">
+          <label for="medico-crm-numero">CRM</label>
+          <div style="display: flex; align-items: center; border: 1px solid #ccc; border-radius: 8px; background: #fff; padding: 0 12px;">
+            <span id="crm-prefixo"
+                  style="font-weight: 600; color: #555; white-space: nowrap; margin-right: 4px;">CRM-</span>
+            <input
+              type="text"
+              id="medico-crm-numero"
+              placeholder="Número do CRM"
+              inputmode="numeric"
+              maxlength="10"
+              required
+              style="flex: 1; border: none; outline: none; padding: 12px 0; background: transparent; font-size: inherit; width: 100%;"
+            >
+          </div>
+          <span class="helper-text" id="crm-helper">
+            Selecione a UF e informe o número do seu CRM oficial.
           </span>
         </div>
 
-        <div class="input-group">
-          <label for="medico-crm">CRM</label>
-          <input
-            type="text"
-            id="medico-crm"
-            placeholder="Ex: CRM-PB 00000"
-            maxlength="20"
-            required
-          >
-        </div>
-
+        <!-- Especialidade -->
         <div class="input-group">
           <label for="medico-especialidade">Especialidade</label>
           <select id="medico-especialidade" required>
             <option value="">Selecione...</option>
+
             <optgroup label="Clínicas básicas">
-              <option value="Clínico geral">Clínico geral</option>
-              <option value="Pediatra">Pediatra</option>
-              <option value="Ginecologista">Ginecologista</option>
-              <option value="Cardiologista">Cardiologista</option>
-              <option value="Dermatologista">Dermatologista</option>
-              <option value="Oftalmologista">Oftalmologista</option>
-              <option value="Ortopedista">Ortopedista</option>
-              <option value="Neurologista">Neurologista</option>
-              <option value="Psiquiatra">Psiquiatra</option>
-              <option value="Endocrinologista">Endocrinologista</option>
-              <option value="Gastroenterologista">Gastroenterologista</option>
-              <option value="Otorrinolaringologista">Otorrinolaringologista</option>
-              <option value="Urologista">Urologista</option>
-              <option value="Reumatologista">Reumatologista</option>
-              <option value="Pneumologista">Pneumologista</option>
-              <option value="Nefrologista">Nefrologista</option>
+              <option value="CLINICO_GERAL">Clínico geral</option>
+              <option value="PEDIATRA">Pediatra</option>
+              <option value="GINECOLOGISTA">Ginecologista</option>
+              <option value="CARDIOLOGISTA">Cardiologista</option>
+              <option value="DERMANTOLOGISTA">Dermatologista</option>
+              <option value="OFTALMOLOGISTA">Oftalmologista</option>
+              <option value="ORTOPEDISTA">Ortopedista</option>
+              <option value="NEUROLOGISTA">Neurologista</option>
+              <option value="PSIQUIATRA">Psiquiatra</option>
+              <option value="ENDOCRINOLOGISTA">Endocrinologista</option>
             </optgroup>
           </select>
         </div>
 
+        <div class="input-group">
           <label for="medico-email">E-mail</label>
-          <input type="email" id="medico-email" placeholder="nome@exemplo.com"
-                required autocomplete="email"
-                pattern="[^\s@]+@[^\s@]+\.[^\s@]+"
-                title="Informe um e-mail válido">
-                
+          <input
+            type="email"
+            id="medico-email"
+            placeholder="nome@exemplo.com"
+          >
+        </div>
+
         <div class="input-group">
           <label for="medico-telefone">Telefone / WhatsApp (opcional)</label>
           <input
@@ -266,7 +297,7 @@
           Criar meu acesso
         </button>
 
-        <a href="index.html" class="btn btn-outline" style="width: auto;">
+        <a href="/index.html" class="btn btn-outline" style="width: auto;">
           Cancelar
         </a>
 
@@ -276,8 +307,8 @@
 
   </main>
 
-<script src="/js/termos.js"></script>
-<script src="js/medico_js/medicoCadastro.js"></script>
+  <script src="/js/medico_js/medicoCadastro.js"></script>
+  <script src="js/termos.js"></script>
 
 </body>
 </html>
