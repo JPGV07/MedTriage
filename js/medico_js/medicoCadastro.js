@@ -4,7 +4,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("cadastro-medico-form");
     const inputCpf = document.getElementById("medico-cpf");
     const inputTelefone = document.getElementById("medico-telefone");
-    const inputMatricula = document.getElementById("medico-matricula");
+    const inputUf = document.getElementById("medico-uf");
+    const inputCrmNumero = document.getElementById("medico-crm-numero");
+    const crmPrefixo = document.getElementById("crm-prefixo");
 
     // ---------- Estilo das mensagens de erro (pode mover para o style.css) ----------
     const estilo = document.createElement("style");
@@ -55,10 +57,21 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Matrícula sempre em maiúsculas
-    if (inputMatricula) {
-        inputMatricula.addEventListener("input", (e) => {
-            e.target.value = e.target.value.toUpperCase();
+    // ---------- NOVO: UF e prefixo do CRM ----------
+    function atualizarPrefixoCrm() {
+        if (!crmPrefixo) return;
+        const uf = inputUf ? inputUf.value : "";
+        crmPrefixo.textContent = uf ? `CRM-${uf} ` : "CRM-";
+    }
+
+    if (inputUf) {
+        inputUf.addEventListener("change", atualizarPrefixoCrm);
+        atualizarPrefixoCrm();
+    }
+
+    if (inputCrmNumero) {
+        inputCrmNumero.addEventListener("input", (e) => {
+            e.target.value = e.target.value.replace(/\D/g, "").substring(0, 10);
         });
     }
 
@@ -85,16 +98,14 @@ document.addEventListener("DOMContentLoaded", () => {
             return "";
         },
 
-        "medico-matricula": (v) => {
-            if (!v) return "Informe a matrícula.";
-            if (!v.toUpperCase().startsWith("MED")) return 'A matrícula deve começar com "MED". Ex: MED5001';
-            if (v.length < 4) return "Informe o número depois de MED. Ex: MED5001";
+        "medico-uf": (v) => {
+            if (!v) return "Selecione a UF do CRM.";
             return "";
         },
 
-        "medico-crm": (v) => {
-            if (!v) return "Informe o CRM.";
-            if (v.length < 4) return "CRM muito curto. Ex: CRM-PB 00000";
+        "medico-crm-numero": (v) => {
+            if (!v) return "Informe o número do CRM.";
+            if (!/^\d+$/.test(v)) return "O CRM deve conter apenas números.";
             return "";
         },
 
@@ -155,14 +166,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Senhas não podem ter espaços cortados; o resto é lido sem espaços nas pontas
     function valorDe(id) {
-        const valor = document.getElementById(id).value;
+        const el = document.getElementById(id);
+        if (!el) return "";
+        const valor = el.value;
         return id === "medico-senha" || id === "medico-repetir-senha" ? valor : valor.trim();
     }
 
     // ---------- Mostrar / limpar erro embaixo de cada campo ----------
     function mostrarErro(id, mensagem) {
         const campo = document.getElementById(id);
+        if (!campo) return;
         const grupo = campo.closest(".input-group");
+        if (!grupo) return;
 
         let span = grupo.querySelector(`.field-error[data-campo="${id}"]`);
         if (!span) {
@@ -179,7 +194,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function limparErro(id) {
         const campo = document.getElementById(id);
+        if (!campo) return;
         const grupo = campo.closest(".input-group");
+        if (!grupo) return;
         const span = grupo.querySelector(`.field-error[data-campo="${id}"]`);
 
         if (span) span.remove();
@@ -224,10 +241,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const m = mensagem.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
         if (m.includes("cpf")) return "medico-cpf";
-        if (m.includes("crm")) return "medico-crm";
-        if (m.includes("matricula")) return "medico-matricula";
+        if (m.includes("crm")) return "medico-crm-numero";
         if (m.includes("telefone")) return "medico-telefone";
         if (m.includes("e-mail") || m.includes("email")) return "medico-email";
+        if (m.includes("uf") || m.includes("estado")) return "medico-uf";
         return null;
     }
 
@@ -243,15 +260,20 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             if (primeiroInvalido) {
-                document.getElementById(primeiroInvalido).focus();
+                const el = document.getElementById(primeiroInvalido);
+                if (el) el.focus();
                 return;
             }
+
+            const uf = valorDe("medico-uf");
+            const crmNumero = valorDe("medico-crm-numero");
 
             const novoMedico = {
                 nome: valorDe("medico-nome"),
                 cpf: inputCpf.value,
-                matricula: valorDe("medico-matricula").toUpperCase(),
-                crm: valorDe("medico-crm"),
+                crm: `CRM-${uf} ${crmNumero}`,
+                crmUf: uf,
+                crmNumero: crmNumero,
                 especialidade: valorDe("medico-especialidade"),
                 email: valorDe("medico-email"),
                 telefone: valorDe("medico-telefone"),
@@ -263,6 +285,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 senha: document.getElementById("medico-senha").value,
                 role: "FUNCIONARIO",
                 profissao: "MEDICO"
+                // A matrícula NÃO é enviada: é gerada pelo backend.
             };
 
             const botao = form.querySelector('button[type="submit"]');
@@ -301,12 +324,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 // Se a mensagem fala de um campo, mostra embaixo dele; senão, alerta geral
                 const campo = campoDoErroDoServidor(mensagem);
                 if (campo) {
-                    // Erro vindo do banco/servidor citando o CPF: mensagem clara em vez do texto técnico
                     if (campo === "medico-cpf") {
                         mensagem = "Não foi possível cadastrar com este CPF. Ele já pode estar cadastrado ou ser inválido.";
                     }
+                    if (campo === "medico-crm-numero") {
+                        mensagem = "Este CRM já está cadastrado ou é inválido. Verifique a UF e o número.";
+                    }
                     mostrarErro(campo, mensagem);
-                    document.getElementById(campo).focus();
+                    const el = document.getElementById(campo);
+                    if (el) el.focus();
                 } else {
                     alert(mensagem);
                 }
